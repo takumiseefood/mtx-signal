@@ -56,20 +56,20 @@
   <div class="card"><div class="k">部位</div><div class="v" id="kdpos">—</div><div class="sub" id="kdposSub"></div></div>
   <div class="card"><div class="k" id="kdstopK">防守價</div><div class="v" id="kdstop">—</div><div class="sub" id="kdstopSub"></div></div>
   <div class="card"><div class="k">方向：60分 20MA／120MA</div><div class="v" id="kdma">—</div><div class="sub" id="kdmaSub"></div></div>
-  <div class="card"><div class="k">時機：60分K／5分K、D</div><div class="v" id="kdkd">—</div><div class="sub" id="kdkdSub"></div></div>
+  <div class="card"><div class="k">時機：60分準備／10分K突破</div><div class="v" id="kdkd">—</div><div class="sub" id="kdkdSub"></div></div>
   <div class="card" style="grid-column:1/-1"><div class="k">累計（自 11/11 12:00 起）</div><div class="v" id="kdpts">—</div><div class="sub" id="kdptsSub"></div></div>
 </div>
 
 <div class="pane"><div class="t"><span>60分K</span><span style="color:var(--ma20)">20MA</span><span style="color:var(--ma120)">120MA</span></div><div id="s60chart" style="height:300px"></div></div>
 <div class="pane"><div class="t"><span>60分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="s60k"></b></span><span style="color:var(--ma20)">D <b id="s60d"></b></span></div><div id="s60kd" style="height:130px"></div></div>
 <div class="pane"><div class="t"><span>60分 MACD(12,26,9)</span><span>DIF <b id="s60dif"></b></span><span>DEA <b id="s60dea"></b></span><span>柱 <b id="s60h"></b></span></div><div id="s60macd" style="height:130px"></div></div>
-<div class="pane"><div class="t"><span>5分K</span><span>進出場標記</span></div><div id="kdchart" style="height:280px"></div></div>
-<div class="pane"><div class="t"><span>5分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="kdk5"></b></span><span style="color:var(--ma20)">D <b id="kdd5"></b></span></div><div id="kd5" style="height:120px"></div></div>
+<div class="pane"><div class="t"><span>10分K</span><span>進出場標記</span><span style="color:#f5a524">－－ 前高／前低</span></div><div id="kdchart" style="height:280px"></div></div>
+<div class="pane"><div class="t"><span>10分 成交量</span><b id="kdvol"></b><span class="sub">◆＝突破站穩續強</span></div><div id="kd5" style="height:120px"></div></div>
 
 <div class="card"><div class="k" style="margin-bottom:4px">交易紀錄（1 口點數；停損＝虧損離場，出場＝停利離場；最上方為未出場部位與防守價調整，「鎖」＝觸價出場可保住的點數）</div>
 <div style="overflow-x:auto"><table><thead><tr><th>進場</th><th>出場</th><th>方向</th><th>進→出</th><th>原因</th><th>點數</th></tr></thead><tbody id="kdtr"></tbody></table></div></div>
 <div class="err" id="err"></div>
-<p class="rules">策略：以 60分K 的 20MA／120MA 決定方向（20MA 在上偏多、在下偏空）。偏多時，60分 KD 的 K 值低於 50 且上彎、60分 MACD 綠柱短於前一根（準備進場），同時 5分 KD 在 50 以下黃金交叉，下一根 5分K 開盤做多；偏空時相反（60分 K 高於 50 且下彎、MACD 紅柱短於前一根＋5分 KD 在 50 以上死亡交叉做空）。進場後以最有利價格 ∓ 2×ATR(60分) 設防守價：仍在虧損區稱「停損價」，越過進場價後稱「停利出場價」；60分均線反轉也會平倉。停損後等下一次 KD 條件成立才再進場。外資台指空單＝期交所「外資及陸資」臺股期貨（大台）空方未平倉口數，約 15:00 後更新；融資餘額為上市融資金額，維持率為估算值（融資股票市值 ÷ 融資金額），約 21:00 後更新；匯率為鉅亨網即時報價。合約：小台指期「目標月份」含夜盤（結算日前 7 天自動換到下個月，例如 11 月合約 11/18 結算，11/11 起改用 12 月）；盤中 5 秒報價為鉅亨網最近月價格加上與目標月份的價差，約略值。資料來源：臺灣期貨交易所（含夜盤），圖表每 5 分鐘更新，報價每 5 秒更新。僅供參考，非投資建議。</p>
+<p class="rules">策略：以 60分K 的 20MA／120MA 決定方向（20MA 在上偏多、在下偏空）。偏多時，60分 KD 的 K 值低於 50 且上彎、60分 MACD 綠柱短於前一根（準備進場），成立後 6 小時內，等 10分K 出現「突破→回踩守住→續強」：放量紅K收盤站上前高（前 12 根最高）→ 回踩的K棒收盤都守在前高之上且量縮 → 再一根放量紅K收過突破K最高點，下一根 10分K 開盤做多（回踩時收盤跌回前高下＝突破失敗，重新等）；偏空時相反（60分 K 高於 50 且下彎、MACD 紅柱短於前一根＋10分K 跌破前低→反彈站不回→再放量收破突破K最低點做空）。進場後以最有利價格 ∓ 2×ATR(60分) 設防守價：仍在虧損區稱「停損價」，越過進場價後稱「停利出場價」；60分均線反轉也會平倉。停損後等下一次進場條件成立才再進場。外資台指空單＝期交所「外資及陸資」臺股期貨（大台）空方未平倉口數，約 15:00 後更新；融資餘額為上市融資金額，維持率為估算值（融資股票市值 ÷ 融資金額），約 21:00 後更新；匯率為鉅亨網即時報價。合約：小台指期「目標月份」含夜盤（結算日前 7 天自動換到下個月，例如 11 月合約 11/18 結算，11/11 起改用 12 月）；盤中 5 秒報價為鉅亨網最近月價格加上與目標月份的價差，約略值。資料來源：臺灣期貨交易所（含夜盤），圖表每 5 分鐘更新，報價每 5 秒更新。僅供參考，非投資建議。</p>
 
 <script src="lwc.js"></script>
 <script>
@@ -89,9 +89,9 @@ const c60=mk('s60chart',300),c60k=mk('s60kd',130),c60m=mk('s60macd',130);
 const s60C=candle(c60),s60a=line(c60,'#f5a524',2),s60b=line(c60,'#4e8cff',2);
 const s60K=line(c60k,'#e6e8ee',1.5),s60D=line(c60k,'#f5a524',1.5);kdLines(s60K);
 const s60H=c60m.addHistogramSeries({priceLineVisible:false,lastValueVisible:false}),s60Dif=line(c60m,'#e6e8ee',1),s60Dea=line(c60m,'#f5a524',1);
-// 5分：K線、KD
+// 10分：K線、成交量
 const cK=mk('kdchart',280),cK5=mk('kd5',120);
-const kdC=candle(cK),kd5K=line(cK5,'#e6e8ee',1.5),kd5D=line(cK5,'#f5a524',1.5);kdLines(kd5K);
+const kdC=candle(cK),kdV=cK5.addHistogramSeries({priceLineVisible:false,lastValueVisible:false,priceFormat:{type:'volume'}});let boLine=null;
 function link(arr){let b=false;arr.forEach(c=>c.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(b||!r)return;b=true;arr.forEach(o=>o!==c&&o.timeScale().setVisibleLogicalRange(r));b=false}))}
 link([c60,c60k,c60m]);link([cK,cK5]);
 window.addEventListener('resize',()=>[['s60chart',c60],['s60kd',c60k],['s60macd',c60m],['kdchart',cK],['kd5',cK5]].forEach(([id,c])=>c.applyOptions({width:$(id).clientWidth})));
@@ -120,12 +120,15 @@ function drawKD(x){if(!x||!x.bars5){$('kdupd').textContent='資料準備中…';
   const cs=x.bars5.map(b=>({time:ts(b.t),open:b.o,high:b.h,low:b.l,close:b.c}));
   if(x.forming&&ts(x.forming.t)>cs[cs.length-1].time)cs.push({time:ts(x.forming.t),open:x.forming.o,high:x.forming.h,low:x.forming.l,close:x.forming.c});
   kdC.setData(cs);G.kdcs=cs;G.kd=st;
-  kd5K.setData(x.bars5.map(b=>({time:ts(b.t),value:b.K})));kd5D.setData(x.bars5.map(b=>({time:ts(b.t),value:b.D})));
+  kdV.setData(x.bars5.map(b=>({time:ts(b.t),value:b.v||0,color:b.c>=b.o?'rgba(242,54,69,.7)':'rgba(8,153,129,.7)'})));
+  kdV.setMarkers(x.bars5.filter(b=>b.bo).map(b=>({time:ts(b.t),position:'aboveBar',color:b.bo>0?UP:DOWN,shape:'circle',text:'◆'})));
+  if(boLine){kdC.removePriceLine(boLine);boLine=null}
+  if(x.status.bo)boLine=kdC.createPriceLine({price:x.status.bo.lvl,color:'#f5a524',lineWidth:1,lineStyle:1,title:x.status.bo.sd>0?'前高':'前低'});
   kdC.setMarkers(marks(x.markers));
   const win=st.stop&&st.pos*(st.stop-st.entry)>0;line5=stopLine(kdC,line5,st,win);
   if(!window._fk){cK.timeScale().setVisibleLogicalRange({from:cs.length-90,to:cs.length+2});window._fk=1}
   const price=x.forming?x.forming.c:st.last_c;
-  $('kdupd').textContent=`最新5分K ${st.last_t.slice(5)}　更新 ${x.updated}`;
+  $('kdupd').textContent=`最新10分K ${st.last_t.slice(5)}　更新 ${x.updated}`;
   const nc=$('kdnextCard');nc.className='card next';
   if(st.act!==st.pos&&st.act)nc.classList.add(st.act>0?'go-long':'go-short');
   $('kdnext').innerHTML=st.act!==st.pos&&st.act?`<span class="${st.act>0?'up':'down'}">${st.next}</span>`:st.next;
@@ -137,10 +140,10 @@ function drawKD(x){if(!x||!x.bars5){$('kdupd').textContent='資料準備中…';
   $('kdma').innerHTML=`<span class="${st.trend>0?'up':st.trend<0?'down':''}">${st.trend>0?'偏多':st.trend<0?'偏空':'—'}</span>`;
   $('kdmaSub').textContent=`${f0(st.ma20)} ／ ${f0(st.ma120)}`;
   const turn=st.k60>st.k60p?'上彎':'下彎',L=st.trend>=0;
-  const okK=L?(st.k60<50&&st.k60>st.k60p):(st.k60>50&&st.k60<st.k60p),okM=L?(st.m60<0&&st.m60>st.m60p):(st.m60>0&&st.m60<st.m60p),ok5=L?st.k5<50:st.k5>50,ck=v=>v?'✅':'✖';
-  $('kdkd').innerHTML=`${f1(st.k60)}<span class="sub"> ${turn}</span> ／ ${f1(st.k5)}、${f1(st.d5)}`;
-  $('kdkdSub').textContent=st.trend?`60分K${L?'<50上彎':'>50下彎'} ${ck(okK)}｜MACD${L?'綠':'紅'}柱縮短 ${ck(okM)}｜5分K${L?'<50':'>50'} ${ck(ok5)}，都成立後等5分${L?'黃金':'死亡'}交叉`:'';
-  $('kdk5').textContent=f1(st.k5);$('kdd5').textContent=f1(st.d5);
+  const okK=L?(st.k60<50&&st.k60>st.k60p):(st.k60>50&&st.k60<st.k60p),okM=L?(st.m60<0&&st.m60>st.m60p):(st.m60>0&&st.m60<st.m60p),ck=v=>v?'✅':'✖',bo=st.bo,okR=!!st.ready_win;
+  $('kdkd').innerHTML=`${okR?'✅ 準備中':'✖ 未準備'} ／ ${!bo?'等突破':bo.pulled?'等續強':'等回踩'}`;
+  $('kdkdSub').textContent=(st.trend?`60分K ${f1(st.k60)}（${turn}），需${L?'<50上彎':'>50下彎'} ${ck(okK)}｜MACD${L?'綠':'紅'}柱縮短 ${ck(okM)}（成立後6小時內有效）。`:'')+(!bo?`10分K：等放量${L?'突破前高':'跌破前低'}`:`10分K：${bo.at.slice(11)} 已${bo.sd>0?'突破前高':'跌破前低'} ${f0(bo.lvl)}，`+(bo.pulled?`回踩守住，等放量收${bo.sd>0?'過':'破'} ${f0(bo.ah)}`:`等回踩${bo.sd>0?'守在前高上':'站不回前低'}且量縮`));
+  {const lb=x.bars5[x.bars5.length-1];$('kdvol').textContent=lb?f0(lb.v):''}
   $('kdpts').innerHTML=`<span class="${st.sim_pts>=0?'up':'down'}">${st.sim_pts>=0?'+':''}${f0(st.sim_pts)} 點</span>`;
   $('kdptsSub').textContent=`${st.sim_trades} 筆｜歷史重播 ${st.hist_from.slice(5,10)} 起 ${st.hist_pts>=0?'+':''}${f0(st.hist_pts)} 點／${st.hist_trades} 筆`;
   const md=t=>t.slice(5).replace('-','/'),sg=v=>(v>=0?'+':'')+f0(v);let rows='';const op=x.open;
@@ -169,8 +172,8 @@ function checkAlert(x){const st=x.status,t=x.trades[0],side={1:'做多',[-1]:'�
   const key=[st.pos,st.entry_t||'',st.act,t?t.exit_t:''].join('|'),old=lsGet('ntfKey');lsSet('ntfKey',key);
   if(!old||old===key||!ntfState())return;
   const o=old.split('|');let title,body;
-  if(st.act!==st.pos&&st.act){title=`🎯 ${side[st.act]}進場訊號`;body=`下一根5分K開盤${st.act>0?'買進':'賣出'}，停損約 ${f0(2*st.atr)} 點`}
-  else if(st.act!==st.pos&&!st.act){title=`🎯 ${side[st.pos]}單平倉訊號（60分均線反轉）`;body='下一根5分K開盤平倉'}
+  if(st.act!==st.pos&&st.act){title=`🎯 ${side[st.act]}進場訊號`;body=`下一根10分K開盤${st.act>0?'買進':'賣出'}，停損約 ${f0(2*st.atr)} 點`}
+  else if(st.act!==st.pos&&!st.act){title=`🎯 ${side[st.pos]}單平倉訊號（60分均線反轉）`;body='下一根10分K開盤平倉'}
   else if(st.pos&&(String(st.pos)!==o[0]||st.entry_t!==o[1])){title=`🎯 已${side[st.pos]}進場 ${f0(st.entry)}`;body=`防守價 ${f0(st.stop)}`}
   else if(!st.pos&&o[0]!=='0'&&t){title=`🎯 ${side[t.side]}單${t.why.startsWith('出場')?'停利出場':'停損'} ${f0(t.exit)}`;body=`進場 ${f0(t.entry)}，${t.pts>=0?'+':''}${f0(t.pts)} 點`}
   else return;
@@ -221,9 +224,10 @@ function sessionNow(){const t=twNow(),hm=t.getUTCHours()*100+t.getUTCMinutes(),d
 function barStartNow(){const t=twNow(),h=t.getUTCHours(),mi=t.getUTCMinutes(),hm=h*100+mi,mins=h*60+mi;let s;
   if(hm>=845&&hm<=1345)s=525+Math.min(4,Math.floor((mins-525)/60))*60;else if(hm>=1500)s=h*60;else if(hm<=500)s=Math.min(h,4)*60;else return null;
   return t.toISOString().slice(0,10)+' '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
-function b5Now(){const t=twNow(),h=t.getUTCHours(),mi=t.getUTCMinutes(),hm=h*100+mi;
+function b5Now(){const t=twNow(),h=t.getUTCHours(),mi=t.getUTCMinutes(),hm=h*100+mi;   // 10分K 開始時間（日盤自 08:45 起每 10 分）
   if(!((hm>=845&&hm<1345)||hm>=1500||hm<500))return null;
-  return t.toISOString().slice(0,10)+' '+String(h).padStart(2,'0')+':'+String(mi-mi%5).padStart(2,'0')}
+  let m=h*60+mi;if(hm>=845&&hm<1345)m=525+Math.floor((m-525)/10)*10;else m=m-m%10;
+  return t.toISOString().slice(0,10)+' '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function bump(cs,series,k,px){if(!cs||!cs.length||!k)return;const tt=ts(k);let c=cs[cs.length-1];
   if(tt>c.time){c={time:tt,open:px,high:px,low:px,close:px};cs.push(c)}
   if(tt===c.time){c.high=Math.max(c.high,px);c.low=Math.min(c.low,px);c.close=px;series.update(c)}}

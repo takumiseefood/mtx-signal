@@ -91,20 +91,20 @@ LIVE5 = {}         # 本次從 1 分K 組出的 5 分K
 def load5():
     if not os.path.exists(CSV5): return {}
     with open(CSV5, encoding="utf-8") as f:
-        return {r["t"]: dict(t=r["t"], o=float(r["o"]), h=float(r["h"]), l=float(r["l"]), c=float(r["c"])) for r in csv.DictReader(f)}
+        return {r["t"]: dict(t=r["t"], o=float(r["o"]), h=float(r["h"]), l=float(r["l"]), c=float(r["c"]), v=float(r.get("v") or 0)) for r in csv.DictReader(f)}
 
 
 def save5(bars):
     keys = sorted(bars)[-12000:]
     with open(CSV5, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f); w.writerow(["t", "o", "h", "l", "c"])
-        for k in keys: b = bars[k]; w.writerow([k, b["o"], b["h"], b["l"], b["c"]])
+        w = csv.writer(f); w.writerow(["t", "o", "h", "l", "c", "v"])
+        for k in keys: b = bars[k]; w.writerow([k, b["o"], b["h"], b["l"], b["c"], b.get("v", 0)])
 
 
-def _put(store, k, o, h, l, c):
+def _put(store, k, o, h, l, c, v=0):
     b = store.get(k)
-    if b is None: store[k] = dict(t=k, o=o, h=h, l=l, c=c)
-    else: b["h"] = max(b["h"], h); b["l"] = min(b["l"], l); b["c"] = c
+    if b is None: store[k] = dict(t=k, o=o, h=h, l=l, c=c, v=v)
+    else: b["h"] = max(b["h"], h); b["l"] = min(b["l"], l); b["c"] = c; b["v"] = b.get("v", 0) + v
 
 
 # ───────────── 期交所逐筆 → 60 分 K ─────────────
@@ -122,15 +122,15 @@ def fetch_tick_day(date: dt.date):
         if len(a) < 6 or a[1] != "MTX" or not (a[2].isdigit() and len(a[2]) == 6): continue
         try: px = float(a[4]); q = float(a[5])
         except ValueError: continue
-        ticks.setdefault(a[2], []).append((a[0], a[3].zfill(6), px)); vol[a[2]] = vol.get(a[2], 0) + q
+        ticks.setdefault(a[2], []).append((a[0], a[3].zfill(6), px, q)); vol[a[2]] = vol.get(a[2], 0) + q
     if not vol: return None
     m = target_contract()[0]
     if m not in ticks: return {}           # 這天目標合約沒有成交
     bars = {}
-    for d8, t6, px in ticks[m]:
+    for d8, t6, px, q in ticks[m]:
         x = dt.datetime.strptime(d8 + t6, "%Y%m%d%H%M%S").replace(tzinfo=TZ); k = bar_start(x)
         k5 = b5_start(x)
-        if k5: _put(FIVE, k5, px, px, px, px)
+        if k5: _put(FIVE, k5, px, px, px, px, q)
         if not k: continue
         b = bars.get(k)
         if b is None: bars[k] = dict(t=k, o=px, h=px, l=px, c=px)
@@ -215,14 +215,14 @@ def fetch_minutes(market, log):
         return day.replace(hour=hh, minute=mm) - dt.timedelta(minutes=1)
     shift = 0
     out = {}
-    for T, o, h, l, c, *_ in ticks:
+    for T, o, h, l, c, *rest in ticks:
         try: x = stamp(str(T).zfill(6), shift)
         except ValueError: continue          # 收盤後偶有格式異常的時間，略過
         k = bar_start(x)
         if not k: continue
         o, h, l, c = float(o), float(h), float(l), float(c)
         k5 = b5_start(x)
-        if k5: _put(LIVE5, k5, o, h, l, c)
+        if k5: _put(LIVE5, k5, o, h, l, c, float(rest[0]) if rest else 0)
         b = out.get(k)
         if b is None: out[k] = dict(t=k, o=o, h=h, l=l, c=c)
         else: b["h"] = max(b["h"], h); b["l"] = min(b["l"], l); b["c"] = c

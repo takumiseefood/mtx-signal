@@ -4,7 +4,9 @@
 60 分 20/120 定方向＋KD 挑進場點 模擬（推播標示【60分＋KD模擬】，與日K實單分開）
 ================================================================================
 - 方向：最近一根已收盤 60 分K 的 20MA > 120MA 偏多、< 偏空
-- 進場（偏多）：60 分 KD 的 K < 50 且上彎、60 分 MACD 綠柱短於前一根（準備進場），同時 5 分 KD 在 50 以下黃金交叉 → 下一根 5 分K 開盤做多
+- 進場（偏多）：60 分 KD 的 K < 50 且上彎、60 分 MACD 綠柱短於前一根（成立後 6 小時內有效）
+  ＋10 分K「突破→回踩守住→續強」（月半叔叔）：放量紅K收過前高 → 回踩收盤守在前高上且量縮 → 放量紅K收過突破K最高點 → 下一根 10 分K 開盤做多
+  舊版：60 分 KD 的 K < 50 且上彎、60 分 MACD 綠柱短於前一根（準備進場），同時 5 分 KD 在 50 以下黃金交叉 → 下一根 5 分K 開盤做多
   偏空相反：60 分 K > 50 且下彎、MACD 紅柱短於前一根，同時 5 分 KD 在 50 以上死亡交叉 → 做空
 - 出場：2 倍 ATR(60 分) 移動停損，或 60 分均線反轉（下一根 5 分K 開盤平倉）
 - 停損後不立即再進場，等下一次 KD 條件成立
@@ -21,7 +23,10 @@ SIM_START = "2026-11-11 12:00"
 MULT = 2.0
 K60_L, K60_S = 50, 50   # 60分K 門檻：做多要低於 50 且上彎；做空要高於 50 且下彎
 DIR = "cross"          # 方向："cross"＝20MA/120MA（現行）；"px20"＝60分收盤對 20MA
-ENTRY = "both"        # 進場時機："both"＝60分KD<50上彎＋5分KD<50黃金交叉（現行）；"5m50"＝只看5分；"60kd"＝60分KD＋5分交叉（不限50）
+TF = 10               # 進場時機用的 K 棒週期（分鐘）
+RWIN = 6              # 60分「準備進場」成立後，6 根 60分K 內有效
+BO_N, BO_VOLX, BO_WIN = 12, 1.3, 12   # 前高＝前 12 根最高；放量＝大於前 5 根均量 1.3 倍；突破後 12 根內要完成回踩＋續強
+ENTRY = "bo"        # 進場時機："both"＝60分KD<50上彎＋5分KD<50黃金交叉（現行）；"5m50"＝只看5分；"60kd"＝60分KD＋5分交叉（不限50）
 ADJ_MIN = 50          # 防守價變動達 50 點才記一筆調整紀錄
 SIDE = {1: "做多", -1: "做空", 0: "空手"}
 TAG = "🎯【60分＋KD】"
@@ -42,8 +47,58 @@ def ts(k): return dt.datetime.strptime(k, "%Y-%m-%d %H:%M").replace(tzinfo=M.TZ)
 def cost(px): return 2 * (50 + px * 50 * 0.00002) / 50 + 4
 
 
+def k10(t):
+    """5 分K 開始時間 → 10 分K 開始時間（日盤自 08:45 起每 10 分、夜盤整 10 分）"""
+    x = ts(t); hm = x.hour * 100 + x.minute
+    if 845 <= hm < 1345:
+        base = x.replace(hour=8, minute=45); y = base + dt.timedelta(minutes=int((x - base).total_seconds() // 600) * 10)
+    else:
+        y = x.replace(minute=x.minute - x.minute % 10)
+    return y.strftime("%Y-%m-%d %H:%M")
+
+
+def to10(bars):
+    out = []
+    for b in bars:
+        k = k10(b["t"])
+        if out and out[-1]["t"] == k:
+            x = out[-1]; x["h"] = max(x["h"], b["h"]); x["l"] = min(x["l"], b["l"]); x["c"] = b["c"]; x["v"] = x.get("v", 0) + b.get("v", 0)
+        else:
+            out.append(dict(t=k, o=b["o"], h=b["h"], l=b["l"], c=b["c"], v=b.get("v", 0)))
+    return out
+
+
+def breakout(F):
+    """月半叔叔「突破後有沒有站穩」：
+    A 突破：紅K 收盤站上前高（前 BO_N 根最高）、前一根還在前高下、量 > 前 5 根均量×BO_VOLX
+    B 回踩：之後的綠K或回落K 收盤都守在前高之上，且量比突破K小（量縮）；收盤跌回前高下＝突破失敗
+    C 續強：再一根紅K 收過突破K最高點，且量大於回踩期間均量 → 這根就是進場訊號
+    做空完全相反（跌破前低→反彈站不回→再創低）。回傳 C、FAIL、目前進行中的狀態"""
+    C = [0] * len(F); FAIL = [0] * len(F); st = None; info = [None] * len(F)
+    for i in range(BO_N + 5, len(F)):
+        b = F[i]; pv = sum(x.get("v", 0) for x in F[i - 5:i]) / 5
+        if st:
+            sd = st["sd"]
+            if sd * (b["c"] - st["lvl"]) < 0: FAIL[i] = sd; st = None
+            elif i - st["a"] > BO_WIN: st = None
+            elif st["pulled"] and sd * (b["c"] - st["ah"]) > 0 and sd * (b["c"] - b["o"]) > 0 and b.get("v", 0) > sum(st["bv"]) / len(st["bv"]):
+                C[i] = sd; st = None
+            elif sd * (b["c"] - b["o"]) < 0 or sd * (b["c"] - st["ac"]) < 0:
+                if b.get("v", 0) >= st["av"]: FAIL[i] = sd; st = None        # 回踩卻放量：不算守住
+                else: st["pulled"] = True; st["bv"].append(b.get("v", 0))
+            info[i] = dict(st) if st else None
+            if st or C[i] or FAIL[i]: continue
+        ph = max(x["h"] for x in F[i - BO_N:i]); pl = min(x["l"] for x in F[i - BO_N:i])
+        if b["c"] > b["o"] and b["c"] > ph and F[i - 1]["c"] <= ph and b.get("v", 0) > BO_VOLX * pv:
+            st = dict(sd=1, lvl=ph, ah=b["h"], ac=b["c"], av=b.get("v", 0), a=i, at=b["t"], pulled=False, bv=[])
+        elif b["c"] < b["o"] and b["c"] < pl and F[i - 1]["c"] >= pl and b.get("v", 0) > BO_VOLX * pv:
+            st = dict(sd=-1, lvl=pl, ah=b["l"], ac=b["c"], av=b.get("v", 0), a=i, at=b["t"], pulled=False, bv=[])
+        info[i] = dict(st) if st else None
+    return C, FAIL, info
+
+
 def replay(F, H):
-    """F＝已收盤 5 分K、H＝已收盤 60 分K"""
+    """F＝已收盤 TF 分K（現行 10 分）、H＝已收盤 60 分K"""
     hk = [b["t"] for b in H]
     ind = S.indicators([dict(date=b["t"], open=b["o"], high=b["h"], low=b["l"], close=b["c"]) for b in H])
     K60, _ = kd(H); K5, D5 = kd(F)
@@ -52,10 +107,11 @@ def replay(F, H):
         s = ts(F[i]["t"]); k = M.bar_start(s)
         if k is None: return -1
         j = bisect.bisect_left(hk, k)
-        done = s + dt.timedelta(minutes=5) >= ts(k) + dt.timedelta(hours=1)
+        done = s + dt.timedelta(minutes=TF) >= ts(k) + dt.timedelta(hours=1)
         return j if (done and j < len(hk) and hk[j] == k) else j - 1
 
     HS = ind["hist"]
+    BC, BF, BI = breakout(F)
 
     def ready(tr, c):
         """60 分「準備進場」：K<50 上彎 且 MACD 綠柱縮短（做多）；K>50 下彎 且 紅柱縮短（做空）"""
@@ -97,6 +153,8 @@ def replay(F, H):
             if ENTRY == "5m50":        # 5 分 KD 在 50 以下黃金交叉做多；50 以上死亡交叉做空
                 if tr > 0 and gx and K5[i] < 50: act = 1
                 if tr < 0 and dx and K5[i] > 50: act = -1
+            elif ENTRY == "bo":         # 60分準備（6 小時內）＋10分「突破→回踩守住→續強」
+                if BC[i] == tr and any(ready(tr, c - k) for k in range(RWIN + 1)): act = tr
             elif ENTRY == "both":
                 if tr > 0 and ready(tr, c) and gx and K5[i] < 50: act = 1
                 if tr < 0 and ready(tr, c) and dx and K5[i] > 50: act = -1
@@ -107,7 +165,8 @@ def replay(F, H):
     atr = ind["atr"][c]
     return dict(pos=pos, entry=e if pos else None, entry_t=ent if pos else None,
                 stop=(ext - pos * MULT * atr) if pos else None, act=act, trend=tr, atr=atr,
-                k60=K60[c], k60p=K60[c - 1], m60=HS[c], m60p=HS[c - 1], ready=ready(tr, c), ready_prev=ready(tr, c - 1), h60=H[c]["t"], ma20=ind["ma20"][c], ma120=ind["ma120"][c],
+                k60=K60[c], k60p=K60[c - 1], m60=HS[c], m60p=HS[c - 1], ready=ready(tr, c), ready_prev=ready(tr, c - 1),
+                ready_win=any(ready(tr, c - k) for k in range(RWIN + 1)), bo=BI[-1], bo_fail=BF[-1], BC=BC, h60=H[c]["t"], ma20=ind["ma20"][c], ma120=ind["ma120"][c],
                 adj=adj if pos else [], K5=K5, D5=D5, K60=K60, ind=ind, trades=trades, events=ev)
 
 
@@ -119,13 +178,16 @@ def main():
     H = [h[k] for k in sorted(h) if ts(k) + dt.timedelta(hours=1) <= t]
     f = M.load5(); f.update({k: v for k, v in (live.get("bars5") or {}).items() if k not in f})
     keys = sorted(f)
-    F = [f[k] for k in keys if ts(k) + dt.timedelta(minutes=5) <= t]
-    forming = next((f[k] for k in reversed(keys) if ts(k) + dt.timedelta(minutes=5) > t), None)
+    F5 = [f[k] for k in keys if ts(k) + dt.timedelta(minutes=5) <= t]
+    f5 = next((f[k] for k in reversed(keys) if ts(k) + dt.timedelta(minutes=5) > t), None)
+    A10 = to10(F5 + ([f5] if f5 else []))              # 已收盤 5 分K（＋正在走的那根）組成 10 分K
+    F = [b for b in A10 if ts(b["t"]) + dt.timedelta(minutes=TF) <= t]
+    forming = A10[-1] if A10 and ts(A10[-1]["t"]) + dt.timedelta(minutes=TF) > t else None
     if len(H) < 130 or len(F) < 50:
         print("K棒不足"); return
     st = replay(F, H)
     last = F[-1]
-    fresh = t - (ts(last["t"]) + dt.timedelta(minutes=5)) <= dt.timedelta(minutes=15)
+    fresh = t - (ts(last["t"]) + dt.timedelta(minutes=TF)) <= dt.timedelta(minutes=20)
     state = json.load(open(M.STATE_PATH)) if os.path.exists(M.STATE_PATH) else {"sent": []}
     G = lambda p, price, entry: "停利出場價" if p * (price - entry) > 0 else "停損價"
     # 60分K 條件剛成立（上一根還不成立）→「準備進場」提醒
@@ -134,33 +196,41 @@ def main():
         L = tr > 0
         M.notify(f"kd-ready-{st['h60']}", f"🟡【60分＋KD】準備{SIDE[tr]}：60分K條件成立",
                  f"{st['h60'][5:]} 這根60分K收盤：K {st['k60']:.0f}（{'<50 上彎' if L else '>50 下彎'}），MACD {'綠' if L else '紅'}柱縮短（{st['m60p']:.0f}→{st['m60']:.0f}），60分均線{'偏多' if L else '偏空'}\n"
-                 f"接下來等 5分KD 在50以{'下黃金' if L else '上死亡'}交叉才進場（目前 5分K {st['K5'][-1]:.0f}、D {st['D5'][-1]:.0f}）\n"
-                 f"※ 還不是進場訊號；條件可能在下一根60分K失效", state, 3, ["hourglass_flowing_sand"])
+                 f"接下來 6 小時內等 10分K「{'突破前高→回踩守住→放量再創高' if L else '跌破前低→反彈站不回→放量再破低'}」才進場\n"
+                 f"※ 還不是進場訊號", state, 3, ["hourglass_flowing_sand"])
+    bo = st["bo"]
+    if fresh and not st["pos"] and tr and st["ready_win"] and bo and bo["sd"] == tr and bo["a"] == len(F) - 1:
+        L = tr > 0
+        M.notify(f"kd-bo-{bo['at']}", f"🟠【60分＋KD】10分K{'突破前高' if L else '跌破前低'} {bo['lvl']:.0f}",
+                 f"{bo['at'][5:]} 這根10分K放量{'收在前高之上' if L else '收在前低之下'}（突破K{'高點' if L else '低點'} {bo['ah']:.0f}）\n"
+                 f"接下來看回踩：收盤要守在 {bo['lvl']:.0f} {'之上' if L else '之下'}且量縮；再放量收{'過' if L else '破'} {bo['ah']:.0f} 才進場\n"
+                 f"※ 還不是進場訊號", state, 3, ["eyes"])
     if fresh and st["act"] != st["pos"]:
         a, p = st["act"], st["pos"]; ref = last["c"]
         if a:
             dist = MULT * st["atr"]
             M.notify(f"kd-act-{last['t']}-{a}", f"{TAG}{SIDE[a]}進場",
-                     f"{last['t'][5:]} 5分K收盤 {ref:.0f}\n方向：60分 20MA {'>' if a > 0 else '<'} 120MA\n"
-                     f"時機：60分K {st['k60']:.0f}（{'<50 上彎' if a > 0 else '>50 下彎'}）、MACD {'綠' if a > 0 else '紅'}柱縮短＋5分KD 在50以{'下黃金' if a > 0 else '上死亡'}交叉（K {st['K5'][-1]:.0f}）\n"
-                     f"▶ 模擬：下一根5分K開盤{'買進' if a > 0 else '賣出'}\n⛔ 停損＝成交價 {'−' if a > 0 else '+'} {dist:.0f} 點（約 {ref - a * dist:.0f}）\n"
+                     f"{last['t'][5:]} 10分K收盤 {ref:.0f}\n方向：60分 20MA {'>' if a > 0 else '<'} 120MA\n"
+                     f"準備：60分K{'<50上彎' if a > 0 else '>50下彎'}、MACD{'綠' if a > 0 else '紅'}柱縮短（6小時內）\n"
+                     f"時機：10分K {'突破前高→回踩守住→放量收過突破高點' if a > 0 else '跌破前低→反彈站不回→放量收破突破低點'}\n"
+                     f"▶ 下一根10分K開盤{'買進' if a > 0 else '賣出'}\n⛔ 停損＝成交價 {'−' if a > 0 else '+'} {dist:.0f} 點（約 {ref - a * dist:.0f}）\n"
                      f"※ 策略訊號，僅供參考", state, 4, ["dart"])
         else:
             g = "出場（停利）" if p * (ref - st["entry"]) > 0 else "停損"
             M.notify(f"kd-flat-{last['t']}", f"{TAG}{SIDE[p]}單{g}",
-                     f"60分均線反轉（20MA {'<' if p > 0 else '>'} 120MA）\n▶ 模擬：下一根5分K開盤平倉（目前約 {ref:.0f}，進場 {st['entry']:.0f}）\n※ 策略訊號，僅供參考",
+                     f"60分均線反轉（20MA {'<' if p > 0 else '>'} 120MA）\n▶ 模擬：下一根10分K開盤平倉（目前約 {ref:.0f}，進場 {st['entry']:.0f}）\n※ 策略訊號，僅供參考",
                      state, 4, ["dart"])
     if fresh and st["events"] and st["events"][-1][0] == last["t"] and st["events"][-1][1] in ("stop", "exit") and not st["pos"]:
         x = st["trades"][-1]
         if x["exit_t"] == last["t"] and "均線" not in x["why"]:
             M.notify(f"kd-stop-{x['exit_t']}", f"{TAG}{SIDE[x['side']]}單{'停利出場' if x['why'] == '出場' else '停損'}",
-                     f"觸及 {x['exit']:.0f}，進場 {x['entry']:.0f}，約 {x['side'] * (x['exit'] - x['entry']):+.0f} 點\n之後等下一次 KD 條件再進場\n※ 策略訊號，僅供參考",
+                     f"觸及 {x['exit']:.0f}，進場 {x['entry']:.0f}，約 {x['side'] * (x['exit'] - x['entry']):+.0f} 點\n之後等下一次進場條件\n※ 策略訊號，僅供參考",
                      state, 4, ["dart"])
     if forming and st["pos"] and st["stop"]:
         if (st["pos"] > 0 and forming["l"] <= st["stop"]) or (st["pos"] < 0 and forming["h"] >= st["stop"]):
             g = G(st["pos"], st["stop"], st["entry"])
             M.notify(f"kd-stop-{forming['t']}", f"{TAG}{SIDE[st['pos']]}單{'停利出場' if g == '停利出場價' else '停損'}",
-                     f"{g} {st['stop']:.0f}，進場 {st['entry']:.0f}，約 {st['pos'] * (st['stop'] - st['entry']):+.0f} 點\n之後等下一次 KD 條件再進場\n※ 策略訊號，僅供參考",
+                     f"{g} {st['stop']:.0f}，進場 {st['entry']:.0f}，約 {st['pos'] * (st['stop'] - st['entry']):+.0f} 點\n之後等下一次進場條件\n※ 策略訊號，僅供參考",
                      state, 4, ["dart"])
     json.dump(state, open(M.STATE_PATH, "w", encoding="utf-8"), ensure_ascii=False)
 
@@ -172,27 +242,29 @@ def main():
     n5 = 180; s5 = len(F) - n5
     n6 = 120; s6 = len(H) - n6
     if st["act"] != st["pos"]:
-        nxt = (f"{SIDE[st['act']]}進場" if st["act"] else "平倉") + "（下一根5分K開盤）"
+        nxt = (f"{SIDE[st['act']]}進場" if st["act"] else "平倉") + "（下一根10分K開盤）"
     elif st["pos"]:
         nxt = f"續抱{SIDE[st['pos']]}"
     elif st["trend"] > 0:
-        nxt = "等做多時機：60分K<50上彎、MACD綠柱縮短＋5分KD在50以下黃金交叉"
+        nxt = "等做多：60分準備（K<50上彎、綠柱縮短）＋10分K突破前高→回踩守住→續強"
     elif st["trend"] < 0:
-        nxt = "等做空時機：60分K>50下彎、MACD紅柱縮短＋5分KD在50以上死亡交叉"
+        nxt = "等做空：60分準備（K>50下彎、紅柱縮短）＋10分K跌破前低→反彈站不回→續弱"
     else:
         nxt = "觀望"
     page_path = os.path.join(M.SITE, "data.json")
     page = json.load(open(page_path, encoding="utf-8")) if os.path.exists(page_path) else {}
     page["simkd"] = dict(
         updated=t.strftime("%Y-%m-%d %H:%M"), sim_start=SIM_START,
-        bars5=[dict(t=F[i]["t"], o=F[i]["o"], h=F[i]["h"], l=F[i]["l"], c=F[i]["c"], K=r1(st["K5"][i]), D=r1(st["D5"][i])) for i in range(s5, len(F))],
+        tf=TF,
+        bars5=[dict(t=F[i]["t"], o=F[i]["o"], h=F[i]["h"], l=F[i]["l"], c=F[i]["c"], v=F[i].get("v", 0), K=r1(st["K5"][i]), D=r1(st["D5"][i]), bo=st["BC"][i]) for i in range(s5, len(F))],
         forming=forming,
         k60=[dict(t=H[i]["t"], K=r1(st["K60"][i])) for i in range(s6, len(H))],
         markers=[dict(t=x, kind=k, side=sd) for x, k, sd in st["events"] if x >= F[s5]["t"]],
         markers60=[dict(t=M.bar_start(ts(x)), kind=k, side=sd) for x, k, sd in st["events"] if x >= H[max(0, len(H) - 180)]["t"]],
         status=dict(pos=st["pos"], entry=st["entry"], entry_t=st["entry_t"], stop=r1(st["stop"]), act=st["act"], next=nxt,
                     trend=st["trend"], ma20=r1(st["ma20"]), ma120=r1(st["ma120"]), atr=r1(st["atr"]),
-                    k60=r1(st["k60"]), k60p=r1(st["k60p"]), m60=r1(st["m60"]), m60p=r1(st["m60p"]), ready=st["ready"], h60=st["h60"], k5=r1(st["K5"][-1]), d5=r1(st["D5"][-1]),
+                    k60=r1(st["k60"]), k60p=r1(st["k60p"]), m60=r1(st["m60"]), m60p=r1(st["m60p"]), ready=st["ready"], ready_win=st["ready_win"], h60=st["h60"],
+                    bo=(dict(sd=st["bo"]["sd"], lvl=round(st["bo"]["lvl"]), ah=round(st["bo"]["ah"]), at=st["bo"]["at"], pulled=st["bo"]["pulled"]) if st["bo"] else None), k5=r1(st["K5"][-1]), d5=r1(st["D5"][-1]),
                     last_t=last["t"], last_c=last["c"], sim_pts=round(pts), sim_trades=len(real),
                     hist_pts=round(hist), hist_trades=len(st["trades"]), hist_from=F[0]["t"]),
         open=(dict(entry_t=st["entry_t"], side=st["pos"], entry=round(st["entry"]), last=round((forming or last)["c"]),
