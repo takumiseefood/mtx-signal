@@ -1,7 +1,7 @@
-"""研究用：下載期交所近 30 個交易日逐筆成交，組成小台近月 5 分K（含夜盤）"""
+"""研究用：下載期交所近 30 個交易日逐筆成交，組成小台「目標月份」5 分K（含夜盤，含成交量）"""
 import csv, datetime as dt, io, sys, urllib.request, zipfile
 sys.path.insert(0, ".")
-from sim60 import TZ, UA
+from sim60 import TZ, UA, target_contract
 
 def b5(x):
     hm = x.hour * 100 + x.minute
@@ -22,15 +22,17 @@ def day(date):
         if len(a) < 6 or a[1] != "MTX" or not (a[2].isdigit() and len(a[2]) == 6): continue
         try: px = float(a[4]); q = float(a[5])
         except ValueError: continue
-        ticks.setdefault(a[2], []).append((a[0] + a[3].zfill(6), px)); vol[a[2]] = vol.get(a[2], 0) + q
+        ticks.setdefault(a[2], []).append((a[0] + a[3].zfill(6), px, q)); vol[a[2]] = vol.get(a[2], 0) + q
     if not vol: return {}
     out = {}
-    for ts, px in sorted(ticks[max(vol, key=vol.get)], key=lambda z: z[0]):
+    m = target_contract()[0]
+    if m not in ticks: return {}
+    for ts, px, q in sorted(ticks[m], key=lambda z: z[0]):
         k = b5(dt.datetime.strptime(ts, "%Y%m%d%H%M%S"))
         if not k: continue
         b = out.get(k)
-        if b is None: out[k] = [k, px, px, px, px]
-        else: b[2] = max(b[2], px); b[3] = min(b[3], px); b[4] = px
+        if b is None: out[k] = [k, px, px, px, px, q]
+        else: b[2] = max(b[2], px); b[3] = min(b[3], px); b[4] = px; b[5] += q
     print(date, len(out), flush=True)
     return out
 
@@ -40,6 +42,6 @@ for i in range(50, -1, -1):
     d = today - dt.timedelta(days=i)
     if d.weekday() < 5: bars.update(day(d))
 with open("mtx_5m.csv", "w", newline="") as f:
-    w = csv.writer(f); w.writerow(["t", "o", "h", "l", "c"])
+    w = csv.writer(f); w.writerow(["t", "o", "h", "l", "c", "v"])
     for k in sorted(bars): w.writerow(bars[k])
 print("total", len(bars))

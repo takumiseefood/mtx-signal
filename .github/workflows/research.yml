@@ -11,6 +11,18 @@ jobs:
         with: {python-version: "3.12"}
       - run: python research/build5m.py
       - run: |
+          python3 - <<'PY'
+          import json, urllib.request, sys
+          sys.path.insert(0, ".")
+          import sim60
+          for m in ("0", "1"):
+              q = sim60.fetch_quote(m)
+              if not q: continue
+              req = urllib.request.Request("https://mis.taifex.com.tw/futures/api/getChartData1M", data=json.dumps({"SymbolID": q["SymbolID"]}).encode(), headers={**sim60.UA, "Content-Type": "application/json"})
+              d = json.loads(urllib.request.urlopen(req, timeout=20).read().decode())["RtData"]
+              print(m, q["SymbolID"], d["Ticks"][:2], d["Ticks"][-1:])
+          PY
+      - run: |
           mkdir /tmp/r && cp mtx_5m.csv /tmp/r/ && cd /tmp/r && git init -q && git checkout -q -b research
           git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm 5m
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research
