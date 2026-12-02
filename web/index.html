@@ -25,6 +25,10 @@
   .pane{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
   .pane .t{display:flex;gap:12px;flex-wrap:wrap;padding:8px 12px 0;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
   .pane .t b{font-weight:600}
+  .dt{display:flex;gap:6px;padding:6px 12px 0;flex-wrap:wrap}
+  .dt button{font-size:12px;padding:4px 9px;border-radius:8px;border:1px solid #2a3040;background:#1d212b;color:#c9cfdb;cursor:pointer}
+  .dt button.on{background:#f5a524;color:#111;border-color:#f5a524}
+  .dt .hint{font-size:11px;color:var(--sub);align-self:center}
   #main{height:330px} #macd,#kd{height:140px}
   table{width:100%;border-collapse:collapse;font-size:10.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
   th,td{padding:6px 1px;border-bottom:1px solid var(--line);text-align:right} th{color:var(--sub);font-weight:500} td:first-child,th:first-child{text-align:left}
@@ -60,10 +64,10 @@
   <div class="card" style="grid-column:1/-1"><div class="k">累計（自 11/11 12:00 起）</div><div class="v" id="kdpts">—</div><div class="sub" id="kdptsSub"></div></div>
 </div>
 
-<div class="pane"><div class="t"><span>60分K</span><span style="color:var(--ma20)">20MA</span><span style="color:var(--ma120)">120MA</span></div><div id="s60chart" style="height:300px"></div></div>
+<div class="pane"><div class="t"><span>60分K</span><span style="color:var(--ma20)">20MA</span><span style="color:var(--ma120)">120MA</span></div><div class="dt" data-for="s60chart"><button data-m="h">─ 水平線</button><button data-m="t">╱ 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="s60chart" style="height:300px"></div></div>
 <div class="pane"><div class="t"><span>60分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="s60k"></b></span><span style="color:var(--ma20)">D <b id="s60d"></b></span></div><div id="s60kd" style="height:130px"></div></div>
 <div class="pane"><div class="t"><span>60分 MACD(12,26,9)</span><span>DIF <b id="s60dif"></b></span><span>DEA <b id="s60dea"></b></span><span>柱 <b id="s60h"></b></span></div><div id="s60macd" style="height:130px"></div></div>
-<div class="pane"><div class="t"><span>10分K</span><span>進出場標記</span><span style="color:#f5a524">－－ 前高／前低</span></div><div id="kdchart" style="height:280px"></div></div>
+<div class="pane"><div class="t"><span>10分K</span><span>進出場標記</span><span style="color:#f5a524">－－ 前高／前低</span></div><div class="dt" data-for="kdchart"><button data-m="h">─ 水平線</button><button data-m="t">╱ 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="kdchart" style="height:280px"></div></div>
 <div class="pane"><div class="t"><span>10分 成交量</span><b id="kdvol"></b><span class="sub">◆＝突破站穩續強</span></div><div id="kd5" style="height:120px"></div></div>
 <div class="pane"><div class="t"><span>10分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="k10k"></b></span><span style="color:var(--ma20)">D <b id="k10d"></b></span></div><div id="kd10" style="height:120px"></div></div>
 
@@ -103,10 +107,43 @@ const marks=ms=>ms.map(m=>m.kind==='entry'?{time:ts(m.t),position:m.side>0?'belo
 let line60=null,line5=null;
 function stopLine(series,old,st,win){if(old)series.removePriceLine(old);return st.stop?series.createPriceLine({price:st.stop,color:win?'#f5a524':'#9aa3b5',lineWidth:1,lineStyle:2,title:win?'停利出場':'停損'}):null}
 
+// ── 畫線工具：水平線、趨勢線（往右延伸），存在這台裝置的瀏覽器 ──
+function Drawer(id,chart,series,getCs){
+  const key='draw_'+id,bar=document.querySelector(`.dt[data-for="${id}"]`),hint=bar.querySelector('.hint');
+  let mode=null,first=null,items=[],objs=[];
+  try{items=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){}
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(items))}catch(e){}};
+  const setMode=m=>{mode=m;first=null;bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+    hint.textContent=m==='h'?'點一下價格位置':m==='t'?'點第一個點':''};
+  function idxOf(t){const cs=getCs();if(!cs)return -1;let lo=0,hi=cs.length-1;while(lo<hi){const m=(lo+hi)>>1;if(cs[m].time<t)lo=m+1;else hi=m}return lo}
+  function render(){objs.forEach(o=>{try{o.k==='h'?series.removePriceLine(o.o):chart.removeSeries(o.o)}catch(e){}});objs=[];
+    const cs=getCs();if(!cs||!cs.length)return;
+    items.forEach(it=>{
+      if(it.k==='h'){objs.push({k:'h',o:series.createPriceLine({price:it.p,color:'#c084fc',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:''})})}
+      else{const i1=idxOf(it.t1),i2=idxOf(it.t2);if(i1<0||i2<=i1)return;const iL=cs.length-1,slope=(it.p2-it.p1)/(i2-i1);
+        const ls=chart.addLineSeries({color:'#c084fc',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});
+        const pts=[{time:cs[i1].time,value:it.p1}];if(iL>i1)pts.push({time:cs[iL].time,value:it.p1+slope*(iL-i1)});
+        ls.setData(pts);objs.push({k:'t',o:ls})}});}
+  bar.addEventListener('click',e=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)return;
+    if(m==='u'){items.pop();save();render();return}
+    if(m==='c'){if(items.length){items=[];save();render()}return}
+    setMode(mode===m?null:m)});
+  const onTap=p=>{if(!mode||!p.point)return;const price=series.coordinateToPrice(p.point.y);if(price==null)return;
+    if(mode==='h'){items.push({k:'h',p:+price.toFixed(0)});save();render();setMode(null);return}
+    const cs=getCs();if(!cs)return;let t=p.time;
+    if(t==null&&p.logical!=null){const i=Math.max(0,Math.min(cs.length-1,Math.round(p.logical)));t=cs[i].time}
+    if(t==null)return;
+    if(!first){first={t,p:price};hint.textContent='點第二個點';return}
+    let a=first,b={t,p:price};if(b.t<a.t)[a,b]=[b,a];
+    if(b.t>a.t){items.push({k:'t',t1:a.t,p1:+a.p.toFixed(0),t2:b.t,p2:+b.p.toFixed(0)});save();render()}
+    setMode(null)};
+  chart.subscribeClick(onTap);if(chart.subscribeDblClick)chart.subscribeDblClick(onTap);   // 點太快會被當成雙擊，一樣接收
+  return {render};
+}
 function draw60(x,kd){if(!x||!x.bars)return;
   const cs=x.bars.map(b=>({time:ts(b.t),open:b.o,high:b.h,low:b.l,close:b.c}));
   if(x.forming&&ts(x.forming.t)>cs[cs.length-1].time)cs.push({time:ts(x.forming.t),open:x.forming.o,high:x.forming.h,low:x.forming.l,close:x.forming.c});
-  s60C.setData(cs);G.cs60=cs;
+  s60C.setData(cs);G.cs60=cs;if(!G.d60)G.d60=Drawer('s60chart',c60,s60C,()=>G.cs60);G.d60.render();
   s60a.setData(x.bars.filter(b=>b.ma20!=null).map(b=>({time:ts(b.t),value:b.ma20})));s60b.setData(x.bars.filter(b=>b.ma120!=null).map(b=>({time:ts(b.t),value:b.ma120})));
   const XB=x.bars.filter(b=>b.dif!=null);
   s60K.setData(XB.map(b=>({time:ts(b.t),value:b.K})));s60D.setData(XB.map(b=>({time:ts(b.t),value:b.D})));
@@ -121,7 +158,7 @@ function drawKD(x){if(!x||!x.bars5){$('kdupd').textContent='資料準備中…';
   const st=x.status,side={1:'做多',[-1]:'做空',0:'空手'};
   const cs=x.bars5.map(b=>({time:ts(b.t),open:b.o,high:b.h,low:b.l,close:b.c}));
   if(x.forming&&ts(x.forming.t)>cs[cs.length-1].time)cs.push({time:ts(x.forming.t),open:x.forming.o,high:x.forming.h,low:x.forming.l,close:x.forming.c});
-  kdC.setData(cs);G.kdcs=cs;G.kd=st;
+  kdC.setData(cs);G.kdcs=cs;G.kd=st;if(!G.d10)G.d10=Drawer('kdchart',cK,kdC,()=>G.kdcs);G.d10.render();
   kdV.setData(x.bars5.map(b=>({time:ts(b.t),value:b.v||0,color:b.c>=b.o?'rgba(242,54,69,.7)':'rgba(8,153,129,.7)'})));
   kdV.setMarkers(x.bars5.filter(b=>b.bo).map(b=>({time:ts(b.t),position:'aboveBar',color:b.bo>0?UP:DOWN,shape:'circle',text:'◆'})));
   if(boLine){kdC.removePriceLine(boLine);boLine=null}
