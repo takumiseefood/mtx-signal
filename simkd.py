@@ -4,11 +4,12 @@
 60 分 20/120 定方向＋KD 挑進場點 模擬（推播標示【60分＋KD模擬】，與日K實單分開）
 ================================================================================
 - 方向：最近一根已收盤 60 分K 的 20MA > 120MA 偏多、< 偏空
-- 進場（偏多）：60 分 KD 的 K < 50 且上彎、60 分 MACD 綠柱短於前一根（成立後 6 小時內有效）
+- 方向：前一根 60 分K 收盤在 20MA 之上偏多、之下偏空
+- 進場（偏多）：60 分 KD 的 K < 50、60 分 MACD 綠柱短於前一根（成立後 6 小時內有效）
   ＋10 分K「突破→回踩守住→續強」（月半叔叔）：放量紅K收過前高 → 回踩收盤守在前高上且量縮 → 放量紅K收過突破K最高點 → 下一根 10 分K 開盤做多
   舊版：60 分 KD 的 K < 50 且上彎、60 分 MACD 綠柱短於前一根（準備進場），同時 5 分 KD 在 50 以下黃金交叉 → 下一根 5 分K 開盤做多
   偏空相反：60 分 K > 50 且下彎、MACD 紅柱短於前一根，同時 5 分 KD 在 50 以上死亡交叉 → 做空
-- 出場：2 倍 ATR(60 分) 移動停損，或 60 分均線反轉（下一根 5 分K 開盤平倉）
+- 出場：2 倍 ATR(60 分) 移動停損，或 60 分方向反轉（下一根 10 分K 開盤平倉）
 - 停損後不立即再進場，等下一次 KD 條件成立
 """
 import bisect
@@ -22,7 +23,8 @@ import sim60 as M
 SIM_START = "2026-11-11 12:00"
 MULT = 2.0
 K60_L, K60_S = 50, 50   # 60分K 門檻：做多要低於 50 且上彎；做空要高於 50 且下彎
-DIR = "cross"          # 方向："cross"＝20MA/120MA（現行）；"px20"＝60分收盤對 20MA
+DIR = "px20"           # 方向："px20"＝前一根60分K收盤在 20MA 之上偏多、之下偏空（現行）；"cross"＝20MA/120MA
+TURN = False           # 60分 KD 是否還要上彎／下彎（現行不需要）
 TF = 10               # 進場時機用的 K 棒週期（分鐘）
 RWIN = 6              # 60分「準備進場」成立後，6 根 60分K 內有效
 BO_N, BO_VOLX, BO_WIN = 12, 1.3, 12   # 前高＝前 12 根最高；放量＝大於前 5 根均量 1.3 倍；突破後 12 根內要完成回踩＋續強
@@ -114,10 +116,10 @@ def replay(F, H):
     BC, BF, BI = breakout(F)
 
     def ready(tr, c):
-        """60 分「準備進場」：K<50 上彎 且 MACD 綠柱縮短（做多）；K>50 下彎 且 紅柱縮短（做空）"""
+        """60 分「準備進場」：K<50 且 MACD 綠柱縮短（做多）；K>50 且 紅柱縮短（做空）。TURN=True 時另需 K 上彎／下彎"""
         if c < 2 or not tr: return False
-        if tr > 0: return K60[c] < K60_L and K60[c] > K60[c - 1] and HS[c] < 0 and HS[c] > HS[c - 1]
-        return K60[c] > K60_S and K60[c] < K60[c - 1] and HS[c] > 0 and HS[c] < HS[c - 1]
+        if tr > 0: return K60[c] < K60_L and (not TURN or K60[c] > K60[c - 1]) and HS[c] < 0 and HS[c] > HS[c - 1]
+        return K60[c] > K60_S and (not TURN or K60[c] < K60[c - 1]) and HS[c] > 0 and HS[c] < HS[c - 1]
 
     pos = 0; e = ext = 0.0; act = 0; ent = None; trades = []; ev = []; adj = []; rec = None   # adj＝目前部位的防守價調整紀錄
     for i in range(1, len(F)):
@@ -126,7 +128,7 @@ def replay(F, H):
             if pos:
                 k = "exit" if pos * (b["o"] - e) > 0 else "stop"
                 trades.append(dict(entry_t=ent, exit_t=b["t"], side=pos, entry=e, exit=b["o"],
-                                   why=("出場" if k == "exit" else "停損") + "（均線反轉）")); ev.append((b["t"], k, pos)); pos = 0
+                                   why=("出場" if k == "exit" else "停損") + "（方向反轉）")); ev.append((b["t"], k, pos)); pos = 0
             if act: pos, e, ext, ent = act, b["o"], b["o"], b["t"]; ev.append((b["t"], "entry", pos)); adj = []; rec = None
         c = c60(i - 1)
         if pos and c >= 0 and ind["atr"][c]:
@@ -166,7 +168,7 @@ def replay(F, H):
     return dict(pos=pos, entry=e if pos else None, entry_t=ent if pos else None,
                 stop=(ext - pos * MULT * atr) if pos else None, act=act, trend=tr, atr=atr,
                 k60=K60[c], k60p=K60[c - 1], m60=HS[c], m60p=HS[c - 1], ready=ready(tr, c), ready_prev=ready(tr, c - 1),
-                ready_win=any(ready(tr, c - k) for k in range(RWIN + 1)), bo=BI[-1], bo_fail=BF[-1], BC=BC, h60=H[c]["t"], ma20=ind["ma20"][c], ma120=ind["ma120"][c],
+                ready_win=any(ready(tr, c - k) for k in range(RWIN + 1)), bo=BI[-1], bo_fail=BF[-1], BC=BC, h60=H[c]["t"], c60=H[c]["c"], ma20=ind["ma20"][c], ma120=ind["ma120"][c],
                 adj=adj if pos else [], K5=K5, D5=D5, K60=K60, ind=ind, trades=trades, events=ev)
 
 
@@ -195,7 +197,7 @@ def main():
     if fresh and not st["pos"] and tr and st["ready"] and not st["ready_prev"]:
         L = tr > 0
         M.notify(f"kd-ready-{st['h60']}", f"🟡【60分＋KD】準備{SIDE[tr]}：60分K條件成立",
-                 f"{st['h60'][5:]} 這根60分K收盤：K {st['k60']:.0f}（{'<50 上彎' if L else '>50 下彎'}），MACD {'綠' if L else '紅'}柱縮短（{st['m60p']:.0f}→{st['m60']:.0f}），60分均線{'偏多' if L else '偏空'}\n"
+                 f"{st['h60'][5:]} 這根60分K收盤：K {st['k60']:.0f}（{'<50' if L else '>50'}），MACD {'綠' if L else '紅'}柱縮短（{st['m60p']:.0f}→{st['m60']:.0f}），收盤在20MA{'之上' if L else '之下'}\n"
                  f"接下來 6 小時內等 10分K「{'突破前高→回踩守住→放量再創高' if L else '跌破前低→反彈站不回→放量再破低'}」才進場\n"
                  f"※ 還不是進場訊號", state, 3, ["hourglass_flowing_sand"])
     bo = st["bo"]
@@ -210,15 +212,15 @@ def main():
         if a:
             dist = MULT * st["atr"]
             M.notify(f"kd-act-{last['t']}-{a}", f"{TAG}{SIDE[a]}進場",
-                     f"{last['t'][5:]} 10分K收盤 {ref:.0f}\n方向：60分 20MA {'>' if a > 0 else '<'} 120MA\n"
-                     f"準備：60分K{'<50上彎' if a > 0 else '>50下彎'}、MACD{'綠' if a > 0 else '紅'}柱縮短（6小時內）\n"
+                     f"{last['t'][5:]} 10分K收盤 {ref:.0f}\n方向：60分K收盤在 20MA {'之上' if a > 0 else '之下'}\n"
+                     f"準備：60分K{'<50' if a > 0 else '>50'}、MACD{'綠' if a > 0 else '紅'}柱縮短（6小時內）\n"
                      f"時機：10分K {'突破前高→回踩守住→放量收過突破高點' if a > 0 else '跌破前低→反彈站不回→放量收破突破低點'}\n"
                      f"▶ 下一根10分K開盤{'買進' if a > 0 else '賣出'}\n⛔ 停損＝成交價 {'−' if a > 0 else '+'} {dist:.0f} 點（約 {ref - a * dist:.0f}）\n"
                      f"※ 策略訊號，僅供參考", state, 4, ["dart"])
         else:
             g = "出場（停利）" if p * (ref - st["entry"]) > 0 else "停損"
             M.notify(f"kd-flat-{last['t']}", f"{TAG}{SIDE[p]}單{g}",
-                     f"60分均線反轉（20MA {'<' if p > 0 else '>'} 120MA）\n▶ 模擬：下一根10分K開盤平倉（目前約 {ref:.0f}，進場 {st['entry']:.0f}）\n※ 策略訊號，僅供參考",
+                     f"方向反轉（60分K收盤{'跌破' if p > 0 else '站上'} 20MA）\n▶ 模擬：下一根10分K開盤平倉（目前約 {ref:.0f}，進場 {st['entry']:.0f}）\n※ 策略訊號，僅供參考",
                      state, 4, ["dart"])
     if fresh and st["events"] and st["events"][-1][0] == last["t"] and st["events"][-1][1] in ("stop", "exit") and not st["pos"]:
         x = st["trades"][-1]
@@ -246,9 +248,9 @@ def main():
     elif st["pos"]:
         nxt = f"續抱{SIDE[st['pos']]}"
     elif st["trend"] > 0:
-        nxt = "等做多：60分準備（K<50上彎、綠柱縮短）＋10分K突破前高→回踩守住→續強"
+        nxt = "等做多：60分準備（K<50、綠柱縮短）＋10分K突破前高→回踩守住→續強"
     elif st["trend"] < 0:
-        nxt = "等做空：60分準備（K>50下彎、紅柱縮短）＋10分K跌破前低→反彈站不回→續弱"
+        nxt = "等做空：60分準備（K>50、紅柱縮短）＋10分K跌破前低→反彈站不回→續弱"
     else:
         nxt = "觀望"
     page_path = os.path.join(M.SITE, "data.json")
@@ -263,7 +265,7 @@ def main():
         markers60=[dict(t=M.bar_start(ts(x)), kind=k, side=sd) for x, k, sd in st["events"] if x >= H[max(0, len(H) - 180)]["t"]],
         status=dict(pos=st["pos"], entry=st["entry"], entry_t=st["entry_t"], stop=r1(st["stop"]), act=st["act"], next=nxt,
                     trend=st["trend"], ma20=r1(st["ma20"]), ma120=r1(st["ma120"]), atr=r1(st["atr"]),
-                    k60=r1(st["k60"]), k60p=r1(st["k60p"]), m60=r1(st["m60"]), m60p=r1(st["m60p"]), ready=st["ready"], ready_win=st["ready_win"], h60=st["h60"],
+                    k60=r1(st["k60"]), k60p=r1(st["k60p"]), m60=r1(st["m60"]), m60p=r1(st["m60p"]), ready=st["ready"], ready_win=st["ready_win"], h60=st["h60"], c60=st["c60"],
                     bo=(dict(sd=st["bo"]["sd"], lvl=round(st["bo"]["lvl"]), ah=round(st["bo"]["ah"]), at=st["bo"]["at"], pulled=st["bo"]["pulled"]) if st["bo"] else None), k5=r1(st["K5"][-1]), d5=r1(st["D5"][-1]),
                     last_t=last["t"], last_c=last["c"], sim_pts=round(pts), sim_trades=len(real),
                     hist_pts=round(hist), hist_trades=len(st["trades"]), hist_from=F[0]["t"]),
