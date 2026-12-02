@@ -28,6 +28,8 @@ TURN = False           # 60分 KD 是否還要上彎／下彎（現行不需要�
 TF = 10               # 進場時機用的 K 棒週期（分鐘）
 RWIN = 6              # 60分「準備進場」成立後，6 根 60分K 內有效
 BO_N, BO_VOLX, BO_WIN = 12, 1.3, 12   # 前高＝前 12 根最高；放量＝大於前 5 根均量 1.3 倍；突破後 12 根內要完成回踩＋續強
+STRUCT = ""            # 趨勢結構濾網："" 關閉；"line"＝下降結構中要先突破下降壓力線且不再破底才做多；"strict"＝另需推過前一個反彈高點
+STRUCT_K = 3           # 轉折點左右各幾根 60分K
 ENTRY = "bo"        # 進場時機："both"＝60分KD<50上彎＋5分KD<50黃金交叉（現行）；"5m50"＝只看5分；"60kd"＝60分KD＋5分交叉（不限50）
 ADJ_MIN = 50          # 防守價變動達 50 點才記一筆調整紀錄
 SIDE = {1: "做多", -1: "做空", 0: "空手"}
@@ -99,6 +101,37 @@ def breakout(F):
     return C, FAIL, info
 
 
+def structure(H, atr, k=None, mode=None):
+    """月半叔叔「下降趨勢突破」：用 60 分K 轉折點判斷趨勢結構，回傳每根 60 分K 是否允許做多／做空。
+    轉折高點＝左右各 k 根都比它低的高點（要等右邊 k 根走完才確認，不偷看未來）。
+    下降結構（最近兩個轉折高點一高一低＝LH）：做多前必須「鬆動」——收盤站上兩個轉折高點連成的下降壓力線，
+      且最近一個轉折低點之後沒有再明顯破底（不低於該低點 0.5×ATR）；mode="strict" 另需收盤推過最近的轉折高點（頸線）。
+    上升結構（HL）反過來限制做空。"""
+    k = k or STRUCT_K; mode = mode or STRUCT
+    n = len(H); L = [True] * n; S_ = [True] * n; PH = []; PL = []; info = [None] * n
+    for c in range(n):
+        j = c - k
+        if j >= k:
+            if all(H[j]["h"] > H[x]["h"] for x in range(j - k, j + k + 1) if x != j): PH.append((j, H[j]["h"]))
+            if all(H[j]["l"] < H[x]["l"] for x in range(j - k, j + k + 1) if x != j): PL.append((j, H[j]["l"]))
+        a = atr[c] or 0; cl = H[c]["c"]
+        if len(PH) >= 2 and PH[-1][1] < PH[-2][1]:                 # 下降結構
+            (j1, p1), (j2, p2) = PH[-2], PH[-1]
+            line = p2 + (p2 - p1) / (j2 - j1) * (c - j2)
+            lowsince = min(H[x]["l"] for x in range(PL[-1][0], c + 1)) if PL else None
+            ok = cl > line and (lowsince is None or lowsince >= PL[-1][1] - 0.5 * a)
+            if mode == "strict": ok = ok and cl > p2
+            L[c] = ok; info[c] = dict(sd=-1, line=line, neck=p2)
+        if len(PL) >= 2 and PL[-1][1] > PL[-2][1]:                 # 上升結構
+            (j1, p1), (j2, p2) = PL[-2], PL[-1]
+            line = p2 + (p2 - p1) / (j2 - j1) * (c - j2)
+            highsince = max(H[x]["h"] for x in range(PH[-1][0], c + 1)) if PH else None
+            ok = cl < line and (highsince is None or highsince <= PH[-1][1] + 0.5 * a)
+            if mode == "strict": ok = ok and cl < p2
+            S_[c] = ok; info[c] = info[c] or dict(sd=1, line=line, neck=p2)
+    return L, S_, info
+
+
 def replay(F, H):
     """F＝已收盤 TF 分K（現行 10 分）、H＝已收盤 60 分K"""
     hk = [b["t"] for b in H]
@@ -114,6 +147,7 @@ def replay(F, H):
 
     HS = ind["hist"]
     BC, BF, BI = breakout(F)
+    SL, SS, SI = structure(H, ind["atr"]) if STRUCT else ([True] * len(H), [True] * len(H), [None] * len(H))
 
     def ready(tr, c):
         """60 分「準備進場」：K<50 且 MACD 綠柱縮短（做多）；K>50 且 紅柱縮短（做空）。TURN=True 時另需 K 上彎／下彎"""
@@ -156,7 +190,7 @@ def replay(F, H):
                 if tr > 0 and gx and K5[i] < 50: act = 1
                 if tr < 0 and dx and K5[i] > 50: act = -1
             elif ENTRY == "bo":         # 60分準備（6 小時內）＋10分「突破→回踩守住→續強」
-                if BC[i] == tr and any(ready(tr, c - k) for k in range(RWIN + 1)): act = tr
+                if BC[i] == tr and any(ready(tr, c - k) for k in range(RWIN + 1)) and (SL[c] if tr > 0 else SS[c]): act = tr
             elif ENTRY == "both":
                 if tr > 0 and ready(tr, c) and gx and K5[i] < 50: act = 1
                 if tr < 0 and ready(tr, c) and dx and K5[i] > 50: act = -1
