@@ -64,10 +64,10 @@
   <div class="card" style="grid-column:1/-1"><div class="k">累計（自 11/11 12:00 起）</div><div class="v" id="kdpts">—</div><div class="sub" id="kdptsSub"></div></div>
 </div>
 
-<div class="pane"><div class="t"><span>60分K</span><span style="color:var(--ma20)">20MA</span><span style="color:var(--ma120)">120MA</span></div><div class="dt" data-for="s60chart"><button data-m="h">─ 水平線</button><button data-m="t">╱ 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="s60chart" style="height:300px"></div></div>
+<div class="pane"><div class="t"><span>60分K</span><span style="color:var(--ma20)">20MA</span><span style="color:var(--ma120)">120MA</span></div><div class="dt" data-for="s60chart"><button data-m="h"><span style="color:#38bdf8">─</span> 水平線</button><button data-m="t"><span style="color:#c084fc">╱</span> 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="s60chart" style="height:300px"></div></div>
 <div class="pane"><div class="t"><span>60分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="s60k"></b></span><span style="color:var(--ma20)">D <b id="s60d"></b></span></div><div id="s60kd" style="height:130px"></div></div>
 <div class="pane"><div class="t"><span>60分 MACD(12,26,9)</span><span>DIF <b id="s60dif"></b></span><span>DEA <b id="s60dea"></b></span><span>柱 <b id="s60h"></b></span></div><div id="s60macd" style="height:130px"></div></div>
-<div class="pane"><div class="t"><span>10分K</span><span>進出場標記</span><span style="color:#f5a524">－－ 前高／前低</span></div><div class="dt" data-for="kdchart"><button data-m="h">─ 水平線</button><button data-m="t">╱ 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="kdchart" style="height:280px"></div></div>
+<div class="pane"><div class="t"><span>10分K</span><span>進出場標記</span><span style="color:#f5a524">－－ 前高／前低</span></div><div class="dt" data-for="kdchart"><button data-m="h"><span style="color:#38bdf8">─</span> 水平線</button><button data-m="t"><span style="color:#c084fc">╱</span> 趨勢線</button><button data-m="u">↶ 復原</button><button data-m="c">清除</button><span class="hint"></span></div><div id="kdchart" style="height:280px"></div></div>
 <div class="pane"><div class="t"><span>10分 成交量</span><b id="kdvol"></b><span class="sub">◆＝突破站穩續強</span></div><div id="kd5" style="height:120px"></div></div>
 <div class="pane"><div class="t"><span>10分 KD(9,3,3)</span><span style="color:#e6e8ee">K <b id="k10k"></b></span><span style="color:var(--ma20)">D <b id="k10d"></b></span></div><div id="kd10" style="height:120px"></div></div>
 
@@ -110,18 +110,21 @@ function stopLine(series,old,st,win){if(old)series.removePriceLine(old);return s
 // ── 畫線工具：水平線、趨勢線（往右延伸），存在這台裝置的瀏覽器 ──
 function Drawer(id,chart,series,getCs){
   const key='draw_'+id,bar=document.querySelector(`.dt[data-for="${id}"]`),hint=bar.querySelector('.hint');
-  let mode=null,first=null,items=[],objs=[];
+  const HC='#38bdf8',TC='#c084fc';   // 水平線＝藍、趨勢線＝紫
+  let mode=null,first=null,items=[],objs=[],pv=null,pvKey='',pvRaf=0;
   try{items=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){}
   const save=()=>{try{localStorage.setItem(key,JSON.stringify(items))}catch(e){}};
-  const setMode=m=>{mode=m;first=null;bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  pv=chart.addLineSeries({color:TC,lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});
+  const clearPv=()=>{pvKey='';cancelAnimationFrame(pvRaf);if(pv)pv.setData([])};
+  const setMode=m=>{mode=m;first=null;clearPv();bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
     hint.textContent=m==='h'?'點一下價格位置':m==='t'?'點第一個點':''};
   function idxOf(t){const cs=getCs();if(!cs)return -1;let lo=0,hi=cs.length-1;while(lo<hi){const m=(lo+hi)>>1;if(cs[m].time<t)lo=m+1;else hi=m}return lo}
   function render(){objs.forEach(o=>{try{o.k==='h'?series.removePriceLine(o.o):chart.removeSeries(o.o)}catch(e){}});objs=[];
     const cs=getCs();if(!cs||!cs.length)return;
     items.forEach(it=>{
-      if(it.k==='h'){objs.push({k:'h',o:series.createPriceLine({price:it.p,color:'#c084fc',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:''})})}
+      if(it.k==='h'){objs.push({k:'h',o:series.createPriceLine({price:it.p,color:HC,lineWidth:1,lineStyle:0,axisLabelVisible:true,title:''})})}
       else{const i1=idxOf(it.t1),i2=idxOf(it.t2);if(i1<0||i2<=i1)return;const iL=cs.length-1,slope=(it.p2-it.p1)/(i2-i1);
-        const ls=chart.addLineSeries({color:'#c084fc',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});
+        const ls=chart.addLineSeries({color:TC,lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});
         const pts=[{time:cs[i1].time,value:it.p1}];if(iL>i1)pts.push({time:cs[iL].time,value:it.p1+slope*(iL-i1)});
         ls.setData(pts);objs.push({k:'t',o:ls})}});}
   bar.addEventListener('click',e=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)return;
@@ -133,10 +136,18 @@ function Drawer(id,chart,series,getCs){
     const cs=getCs();if(!cs)return;let t=p.time;
     if(t==null&&p.logical!=null){const i=Math.max(0,Math.min(cs.length-1,Math.round(p.logical)));t=cs[i].time}
     if(t==null)return;
-    if(!first){first={t,p:price};hint.textContent='點第二個點';return}
+    if(!first){first={t,p:price};hint.textContent='移動到第二個點再點一下';return}
     let a=first,b={t,p:price};if(b.t<a.t)[a,b]=[b,a];
     if(b.t>a.t){items.push({k:'t',t1:a.t,p1:+a.p.toFixed(0),t2:b.t,p2:+b.p.toFixed(0)});save();render()}
     setMode(null)};
+  // 趨勢線預覽：點完第一個點後，跟著游標／手指顯示虛線
+  chart.subscribeCrosshairMove(p=>{if(mode!=='t'||!first||!p.point)return;const cs=getCs();if(!cs)return;
+    const price=series.coordinateToPrice(p.point.y);let t=p.time;
+    if(t==null&&p.logical!=null){const i=Math.max(0,Math.min(cs.length-1,Math.round(p.logical)));t=cs[i].time}
+    if(t==null||price==null)return;
+    const k=t+'|'+Math.round(price);if(k===pvKey)return;pvKey=k;      // 同一點不重畫，避免畫線時觸發的游標事件無限循環
+    let a={time:first.t,value:first.p},b={time:t,value:price};if(b.time<a.time)[a,b]=[b,a];
+    cancelAnimationFrame(pvRaf);pvRaf=requestAnimationFrame(()=>{if(mode==='t'&&first)pv.setData(b.time>a.time?[a,b]:[a])})});
   chart.subscribeClick(onTap);if(chart.subscribeDblClick)chart.subscribeDblClick(onTap);   // 點太快會被當成雙擊，一樣接收
   return {render};
 }
